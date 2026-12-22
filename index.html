@@ -47,7 +47,6 @@ body.locked #lock{display:flex}body.locked header,body.locked main{display:none}
 .lk h1{font-size:32px;margin:14px 0 2px;letter-spacing:-.02em}
 .mono{width:72px;height:72px;border-radius:50%;background:var(--ac);color:var(--onac);font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:auto}
 .lk input{width:100%;margin:5px 0}.lk .b{width:100%;padding:14px;font-size:16px;margin-top:12px}
-.lnk{background:none;border:0;color:var(--mut);text-decoration:underline;font:inherit;margin-top:16px;cursor:pointer}
 #struk{display:none}
 @media print{header,.noprint{display:none!important}body{background:#fff;color:#000}.card{border:0;padding:0}
 body.ps #app{display:none}body.ps #struk{display:block;font:12px monospace;width:72mm}}
@@ -55,8 +54,7 @@ body.ps #app{display:none}body.ps #struk{display:block;font:12px monospace;width
 </head>
 <body class="locked">
 <div id="lock"><div class="lk"><div class="mono">HD</div><h1>Hai Dough.z</h1><p class="mut" style="margin:0 0 18px">Kasir, stok &amp; pembukuan</p>
-<div id="lkf"></div><button class="b" id="lkb" onclick="unlock()">Masuk</button><div id="lke" class="neg" style="margin-top:10px;min-height:20px"></div>
-<button class="lnk" id="lkl" onclick="openApp()">Lanjut tanpa cloud</button></div></div>
+<div id="lkf"></div><button class="b" id="lkb" onclick="unlock()">Masuk</button><div id="lke" class="neg" style="margin-top:10px;min-height:20px"></div></div></div>
 <header><div class="bar"><h1>Hai Dough.z</h1><nav id="nav"></nav><button class="g" style="margin-left:auto" onclick="lock()">Kunci</button></div></header>
 <main id="app"></main>
 <div id="struk"></div>
@@ -246,6 +244,25 @@ const stMat=m=>m.stock<=0?'Habis':((m.min||0)>0&&m.stock<=m.min?'Menipis':'Aman'
 const stProd=p=>(serv(p)||0)<=0?'Habis':'Aman';
 const bd=t=>`<span class="bd ${t}">${t}</span>`;
 function alertN(){return S.materials.filter(m=>stMat(m)!='Aman').length+S.products.filter(p=>(p.prodmode||p.bom.length)&&stProd(p)!='Aman').length}
+function adjCard(){
+ const H=(S.adj||[]).slice(-8).reverse();
+ return `<div class="card"><h2>Penyesuaian stok bahan</h2>
+ <p class="mut" style="margin:0 0 6px">Untuk bahan rusak, kadaluarsa, tumpah, atau koreksi hasil hitung fisik. Nilainya dicatat sebagai beban operasional.</p>
+ <div class="row"><select id="am">${S.materials.map(m=>`<option value="${m.id}">${esc(m.name)} (stok ${+m.stock.toFixed(2)} ${esc(m.unit)})</option>`).join('')}</select>
+ <select id="amode"><option value="kurang">Kurangi</option><option value="tambah">Tambah</option><option value="set">Set sesuai hitungan fisik</option></select>
+ <input id="aq" type="number" step="any" placeholder="Jumlah"></div>
+ <div class="row"><input id="aw" list="alasan" placeholder="Alasan (rusak, kadaluarsa, tumpah, dll)"><datalist id="alasan"><option value="Rusak"><option value="Kadaluarsa"><option value="Tumpah"><option value="Dipakai di luar produksi"><option value="Koreksi hitung fisik"></datalist><button class="b" onclick="adjStok()">Catat</button></div>
+ ${H.length?`<table><tr><th>Tanggal</th><th>Bahan</th><th class="r">Perubahan</th><th>Alasan</th><th class="r">Nilai</th></tr>${H.map(h=>`<tr><td>${h.date}</td><td>${esc(h.name)}</td><td class="r ${h.d<0?'neg':''}">${h.d>0?'+':''}${+h.d.toFixed(2)} ${esc(h.unit)}</td><td>${esc(h.why)}</td><td class="r">${rp(h.v)}</td></tr>`).join('')}</table>`:''}</div>`}
+function adjStok(){
+ const m=mat(val('am')),mode=val('amode'),raw=val('aq'),q=+raw||0,why=val('aw').trim()||'Penyesuaian stok';
+ if(!m)return alert('Pilih bahan terlebih dahulu.');
+ if(mode=='set'?raw==='':q<=0)return alert(mode=='set'?'Isi stok fisik saat ini.':'Isi jumlah.');
+ const d=mode=='kurang'?-q:mode=='tambah'?q:q-m.stock;
+ if(Math.abs(d)<1e-9)return alert('Tidak ada perubahan stok.');
+ if(m.stock+d<0&&!confirm('Stok '+m.name+' akan menjadi negatif. Lanjutkan?'))return;
+ const v=Math.abs(d)*m.cost;m.stock+=d;
+ if(v>0)J(today(),(d<0?'Kurangi ':'Tambah ')+m.name+' '+Math.abs(+d.toFixed(2))+' '+m.unit+' ('+why+')','koreksi',d<0?[{a:'beb',d:v,c:0},{a:'per',d:0,c:v}]:[{a:'per',d:v,c:0},{a:'beb',d:0,c:v}]);
+ (S.adj=S.adj||[]).push({date:today(),name:m.name,unit:m.unit,d,why,v});go()}
 function setMin(id,v){mat(id).min=Math.max(0,+v||0);go()}
 function vStok(){
  const M=[...S.materials].sort((a,b)=>RANK[stMat(a)]-RANK[stMat(b)]);
@@ -255,6 +272,7 @@ function vStok(){
  <div class="card"><h2>Stok bahan baku</h2><div style="overflow-x:auto"><table><tr><th>Bahan</th><th class="r">Stok</th><th class="r">Batas minimum</th><th>Status</th><th class="r">Nilai</th></tr>
  ${M.map(m=>`<tr><td>${esc(m.name)}</td><td class="r ${m.stock<0?'neg':''}">${+m.stock.toFixed(2)} ${esc(m.unit)}</td><td class="r"><input type="number" min="0" step="any" value="${m.min||0}" style="width:90px" onchange="setMin(${m.id},this.value)"></td><td>${bd(stMat(m))}</td><td class="r">${rp(Math.max(m.stock,0)*m.cost)}</td></tr>`).join('')||'<tr><td colspan=5 class="mut">Belum ada bahan.</td></tr>'}</table></div>
  <small class="mut">Status Menipis muncul saat stok sama dengan atau di bawah batas minimum. Isi 0 untuk mematikan peringatan.</small></div>
+ ${adjCard()}
  <div class="card"><h2>Stok produk</h2><div style="overflow-x:auto"><table><tr><th>Produk</th><th>Sumber stok</th><th class="r">Tersedia</th><th>Status</th></tr>
  ${P.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.prodmode?'Stok jadi (produksi)':'Dihitung dari stok bahan'}</td><td class="r">${serv(p)} pcs</td><td>${bd(stProd(p))}</td></tr>`).join('')||'<tr><td colspan=4 class="mut">Belum ada produk dengan BoM.</td></tr>'}</table></div></div>`}
 /* ---------- KAS & BIAYA ---------- */
@@ -386,7 +404,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&CL.tok&&!
 function lockRender(){
  const has=!!CL.tok;
  $('#lkf').innerHTML=has?`<p class="mut">Tersambung sebagai ${esc(CL.email)}</p>`:`${CL.url&&CL.key?'':'<input id="lu" placeholder="Project URL Supabase"><input id="lkey" placeholder="Anon / publishable key">'}<input id="le" placeholder="Email" value="${esc(CL.email||'')}" autocomplete="username"><input id="lpw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')unlock()">`;
- $('#lkl').style.display=has?'none':'';$('#lke').textContent='';$('#lkb').disabled=false;$('#lkb').textContent='Masuk'}
+ $('#lke').textContent='';$('#lkb').disabled=false;$('#lkb').textContent='Masuk'}
 function lock(){sessionStorage.removeItem('hd.on');document.body.classList.add('locked');lockRender()}
 function openApp(){sessionStorage.setItem('hd.on','1');document.body.classList.remove('locked');go();if(CL.tok)startSync()}
 async function unlock(){

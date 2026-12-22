@@ -9,6 +9,7 @@ Aplikasi web statis (HTML + JavaScript, tanpa server) untuk usaha kecil.
 - **Bahan & pembelian:** stok bahan, pembelian tunai atau utang, biaya rata-rata.
 - **Produksi:** opsi stok per produksi. Bahan dipotong saat produksi, penjualan mengurangi stok jadi.
 - **Status stok:** status Habis / Menipis / Aman dengan batas minimum per bahan, dan stok produk.
+- **Penyesuaian stok bahan:** kurangi, tambah, atau set sesuai hitungan fisik (rusak, kadaluarsa, tumpah, koreksi). Nilainya dijurnal sebagai beban operasional.
 - **Kas & biaya:** setoran modal, beban operasional, pembelian peralatan (tunai atau utang), daftar hutang usaha dan pelunasan (bisa dicicil).
 - **Laporan keuangan:** laba rugi, neraca, arus kas, jurnal umum dan buku besar per akun (kolom Debit, Kredit, Balance, dengan total).
 - **Analisis penjualan:** omzet, jumlah transaksi, pcs terjual, laba kotor dan margin dengan perbandingan ke periode sebelumnya, tren harian atau bulanan, produk dan paket terlaris, metode pembayaran, dan omzet per hari dalam seminggu.
@@ -27,7 +28,7 @@ Untuk dijalankan lokal, cukup buka `index.html` di browser.
 - Data tersimpan di `localStorage` browser, jadi tiap perangkat punya data sendiri.
 - Gunakan **Ekspor cadangan (JSON)** secara berkala. **Impor** menimpa seluruh data di perangkat tujuan.
 - **Hapus semua data** mengosongkan data di browser yang sedang dipakai.
-- **Layar kunci dan sinkronisasi laptop dan HP (opsional):** saat aplikasi dibuka tampil layar kunci dengan satu tombol **Masuk**. Project URL dan publishable key sudah tertanam di `index.html` (konstanta `CFG`, ganti jika memakai project lain), jadi cukup isi email dan password sekali, setelahnya cukup tekan Masuk. Tombol **Kunci** di pojok kanan atas mengunci kembali. **Lanjut tanpa cloud** tersedia bila belum memakai Supabase. Data tersimpan otomatis ke cloud dan dimuat di perangkat lain. Tabel dan aturan akses dibuat dengan SQL di bawah.
+- **Layar kunci dan sinkronisasi laptop dan HP (opsional):** saat aplikasi dibuka tampil layar kunci dengan satu tombol **Masuk**. Project URL dan publishable key sudah tertanam di `index.html` (konstanta `CFG`, ganti jika memakai project lain), jadi cukup isi email dan password sekali, setelahnya cukup tekan Masuk. Tombol **Kunci** di pojok kanan atas mengunci kembali. Data tersimpan otomatis ke cloud dan dimuat di perangkat lain. Tabel dan aturan akses dibuat dengan SQL di bawah.
 
 ## Catatan pembukuan
 
