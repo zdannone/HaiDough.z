@@ -63,14 +63,17 @@ body.ps #app{display:none}body.ps #struk{display:block;font:12px monospace;width
 <label class="g">Impor <input type="file" accept=".json" onchange="imp(this)" hidden></label>
 <button class="g" onclick="demo()">Isi data contoh</button>
 <button class="g" onclick="reset()">Hapus semua data</button></div>
-<div id="cloud"></div><small class="mut">Data tersimpan di browser (localStorage). Ekspor cadangan secara berkala.</small></div></main>
+<div id="cloud"></div><small class="mut">Data tersimpan di cloud (Supabase), bukan di browser. Ekspor cadangan secara berkala.</small></div></main>
 <script>
 const K='kasirbuku.v1';
-let S=JSON.parse(localStorage.getItem(K)||'null')||{products:[],materials:[],customers:[],sales:[],payments:[],journal:[],seq:1};
+const newState=()=>({products:[],materials:[],customers:[],sales:[],payments:[],journal:[],payables:[],seq:1});
+let S=newState(),loaded=false;
 S.payables=S.payables||[];
 function mig(){if(S.v2)return;S.journal.forEach(j=>{if(j.type=='beliutang'||j.type=='lunas')j.lines=j.lines.filter(l=>l.a!='hut')});S.v2=1}
 mig();
-const save=()=>{localStorage.setItem(K,JSON.stringify(S));if(CL.tok&&!pulling){CL.dirty=true;csave();clearTimeout(ctimer);ctimer=setTimeout(syncPush,1500)}};
+const jx=()=>JSON.stringify(S,(k,v)=>k==='mt'?undefined:v);
+let lastJ=jx();
+const save=()=>{if(!loaded)return;const j=jx();if(j===lastJ)return;lastJ=j;S.mt=Date.now();CL.dirty=true;clearTimeout(ctimer);ctimer=setTimeout(syncPush,1200);cstatus('Menyimpan...')};
 const nid=()=>S.seq++;
 const $=s=>document.querySelector(s);
 const rp=n=>(Math.round(n)<0?'-':'')+'Rp '+Math.abs(Math.round(n)).toLocaleString('id-ID');
@@ -360,7 +363,7 @@ function pay(){const a=num('pa');if(a<=0)return;const d=today();
 
 /* ---------- DATA ---------- */
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='hai-dough-z-'+today()+'.json';a.click()}
-function imp(el){const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);S.payables=S.payables||[];mig();go()}catch{alert('File tidak valid.')}};r.readAsText(el.files[0])}
+function imp(el){if(!loaded||!confirm('Impor akan menimpa semua data di cloud dengan isi file ini. Lanjutkan?'))return;const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);S.payables=S.payables||[];mig();go()}catch{alert('File tidak valid.')}};r.readAsText(el.files[0])}
 function reset(){if(confirm('Hapus semua data'+(CL.tok?' (termasuk di cloud, semua perangkat)':'')+'? Ekspor cadangan dulu jika perlu.')){S={products:[],materials:[],customers:[],sales:[],payments:[],journal:[],payables:[],seq:1};C.cart=[];go()}}
 function demo(){if(S.products.length&&!confirm('Tambahkan data contoh ke data yang ada?'))return;
  const d=today(),m=(name,unit,q,t)=>{const o={id:nid(),name,unit,stock:q,cost:t/q};S.materials.push(o);J(d,'Beli '+name,'beli',[{a:'per',d:t,c:0},{a:'kas',d:0,c:t}]);return o};
@@ -371,9 +374,9 @@ function demo(){if(S.products.length&&!confirm('Tambahkan data contoh ke data ya
  S.customers.push({id:nid(),name:'PT Contoh Sejahtera',phone:'021-555-0100',addr:'Jakarta'});go()}
 /* ---------- SINKRONISASI CLOUD (Supabase, tanpa library) ---------- */
 const CK='kasirbuku.cloud';
-let CL=JSON.parse(localStorage.getItem(CK)||'{}'),pulling=false,ctimer=0;
+let CL=JSON.parse(localStorage.getItem(CK)||'{}'),ctimer=0;
 const CFG={url:'https://nskyytcvamckidebiuda.supabase.co',key:'sb_publishable_6cUiPmORhkQg5oUuvdbQPw_l5EB6gYC'};
-CL.url=CFG.url;CL.key=CFG.key;
+CL.url=CFG.url;CL.key=CFG.key;CL.dirty=false;
 const csave=()=>localStorage.setItem(CK,JSON.stringify(CL));
 const hdr=()=>({apikey:CL.key,Authorization:'Bearer '+(CL.tok||CL.key),'Content-Type':'application/json'});
 const cstatus=t=>{const e=$('#cst');if(e)e.textContent=t};
@@ -385,28 +388,56 @@ async function cauth(body,type){
 async function ensure(){if(!CL.tok)throw new Error('Belum masuk');if(Date.now()>CL.exp)await cauth({refresh_token:CL.ref},'refresh_token')}
 async function pull(){await ensure();const r=await fetch(CL.url+'/rest/v1/kasir_data?select=data,updated_at&user_id=eq.'+CL.uid,{headers:hdr()});
  if(!r.ok)throw new Error('Gagal membaca cloud ('+r.status+'): '+await cerr(r));const a=await r.json();return a[0]||null}
-async function push(){await ensure();const r=await fetch(CL.url+'/rest/v1/kasir_data?on_conflict=user_id',{method:'POST',headers:{...hdr(),Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({user_id:CL.uid,data:S,updated_at:new Date().toISOString()})});
- if(!r.ok)throw new Error('Gagal menyimpan ('+r.status+'): '+await cerr(r));const a=await r.json();CL.at=a[0].updated_at;CL.dirty=false;csave()}
-async function syncPush(){try{cstatus('Menyimpan...');await push();cstatus('Tersimpan di cloud '+new Date().toLocaleTimeString('id-ID'))}catch(e){cstatus('Gagal sinkron: '+e.message)}}
-function applyCloud(c){pulling=true;S=c.data;S.payables=S.payables||[];mig();CL.at=c.updated_at;CL.dirty=false;csave();go();pulling=false}
-async function startSync(){try{const c=await pull();if(!c)return await push();if(c.updated_at!=CL.at){if(CL.dirty)await push();else applyCloud(c)}cstatus('Tersimpan di cloud')}catch(e){cstatus('Gagal sinkron: '+e.message)}}
-async function connectCloud(){
- const c=await pull(),local=S.sales.length||S.products.length||S.materials.length||S.journal.length;
- if(c&&(!local||confirm('Sudah ada data di cloud.\n\nOK = pakai data cloud (menimpa data di perangkat ini)\nBatal = unggah data perangkat ini ke cloud')))applyCloud(c);
- else await push()}
-async function cpull(){if(!confirm('Muat data dari cloud? Data di perangkat ini akan ditimpa.'))return;try{const c=await pull();c?applyCloud(c):alert('Belum ada data di cloud.')}catch(e){alert(e.message)}}
-async function cpush(){try{await push();cstatus('Tersimpan di cloud '+new Date().toLocaleTimeString('id-ID'))}catch(e){alert(e.message)}}
-function clogout(){CL.tok=CL.ref=CL.uid=null;CL.dirty=false;csave();lock()}
-function cpanel(){$('#cloud').innerHTML=CL.tok?`<h3>Sinkronisasi cloud</h3><p>Tersambung sebagai <b>${esc(CL.email)}</b>. <span id="cst" class="mut">${CL.dirty?'Menyimpan...':'Tersimpan di cloud'}</span></p><div class="row"><button class="g" onclick="cpull()">Muat dari cloud</button><button class="g" onclick="cpush()">Simpan ke cloud sekarang</button><button class="g" onclick="clogout()">Keluar</button></div>`
- :`<h3>Sinkronisasi cloud</h3><p class="mut">Belum tersambung ke cloud. Data hanya tersimpan di perangkat ini.</p><button class="g" onclick="lock()">Hubungkan ke cloud</button>`}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&CL.tok&&!CL.dirty)startSync()});
+const hasData=d=>!!(d&&((d.sales||[]).length||(d.products||[]).length||(d.materials||[]).length||(d.journal||[]).length));
+const jam=()=>new Date().toLocaleTimeString('id-ID');
+const same=(a,b)=>JSON.stringify(a,(k,v)=>k==='mt'?undefined:v)===JSON.stringify(b,(k,v)=>k==='mt'?undefined:v);
+const readLegacy=()=>{try{return JSON.parse(localStorage.getItem(K)||'null')}catch{return null}};
+function backup(obj,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download=name;a.click()}
+async function push(force){
+ if(!loaded)throw new Error('Data belum dimuat dari cloud');await ensure();
+ if(!force){const cur=await pull();if(cur&&hasData(cur.data)&&(cur.data.mt||0)>(CL.base||0)){const e=new Error('Data cloud diubah dari perangkat lain');e.conflict=cur;throw e}}
+ const r=await fetch(CL.url+'/rest/v1/kasir_data?on_conflict=user_id',{method:'POST',headers:{...hdr(),Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({user_id:CL.uid,data:S,updated_at:new Date().toISOString()})});
+ if(!r.ok)throw new Error('Gagal menyimpan ('+r.status+'): '+await cerr(r));
+ const a=await r.json();CL.at=a[0].updated_at;CL.base=S.mt||0;CL.dirty=false;csave()}
+async function syncPush(){
+ try{cstatus('Menyimpan...');await push();cstatus('Tersimpan di cloud '+jam())}
+ catch(e){
+  if(e.conflict){
+   if(confirm('Data di cloud sudah diubah dari perangkat lain.\n\nOK = timpa cloud dengan data di layar ini\nBatal = muat data dari cloud (perubahan terakhir di layar ini diganti)')){try{await push(true);cstatus('Tersimpan di cloud '+jam())}catch(x){cstatus('Gagal menyimpan: '+x.message)}}
+   else{setFrom(e.conflict);go()}}
+  else{cstatus('Gagal menyimpan: '+e.message+'. Mencoba lagi...');clearTimeout(ctimer);ctimer=setTimeout(syncPush,10000)}}}
+function setFrom(c){S=c.data;S.payables=S.payables||[];mig();CL.at=c.updated_at;CL.base=S.mt||0;CL.dirty=false;csave();lastJ=jx();loaded=true}
+async function loadCloud(){
+ const c=await pull(),lg=readLegacy(),lgh=hasData(lg),ch=!!c&&hasData(c.data);
+ if(ch){
+  setFrom(c);
+  if(lgh){
+   if(!same(lg,c.data)){
+    if(confirm('Ditemukan data lama yang tersimpan di browser ini dan berbeda dengan data di cloud.\n\nOK = pakai data CLOUD (data lama diunduh sebagai cadangan lalu dihapus dari browser)\nBatal = pakai data LAMA di browser ini (menimpa cloud; data cloud diunduh sebagai cadangan)'))backup(lg,'hai-dough-z-data-lama.json');
+    else{backup(c.data,'hai-dough-z-data-cloud.json');S=lg;S.payables=S.payables||[];mig();S.mt=Date.now();lastJ=jx();await push(true)}}
+   localStorage.removeItem(K)}
+ }else if(lgh){S=lg;S.payables=S.payables||[];mig();S.mt=Date.now();lastJ=jx();loaded=true;await push(true);localStorage.removeItem(K)}
+ else{S=newState();mig();lastJ=jx();loaded=true;CL.base=0}}
+async function refresh(){try{if(!loaded||CL.dirty||!CL.tok)return;const c=await pull();if(c&&hasData(c.data)&&(c.data.mt||0)>(S.mt||0)){setFrom(c);go()}cstatus('Tersimpan di cloud '+jam())}catch(e){cstatus('Gagal sinkron: '+e.message)}}
+async function cpull(){try{if(CL.dirty){clearTimeout(ctimer);await syncPush()}const c=await pull();if(c){setFrom(c);go()}}catch(e){alert(e.message)}}
+async function clogout(){
+ if(CL.dirty){clearTimeout(ctimer);await syncPush();if(CL.dirty&&!confirm('Perubahan terakhir belum tersimpan ke cloud. Tetap keluar?'))return}
+ CL.tok=CL.ref=CL.uid=null;CL.dirty=false;csave();loaded=false;S=newState();lastJ=jx();lock()}
+function cpanel(){$('#cloud').innerHTML=CL.tok?`<h3>Sinkronisasi cloud</h3><p>Tersambung sebagai <b>${esc(CL.email)}</b>. <span id="cst" class="mut">${CL.dirty?'Menyimpan...':'Tersimpan di cloud'}</span></p><p class="mut" style="margin:0 0 8px">Data tersimpan di cloud, tidak di browser ini. Butuh internet untuk memakai aplikasi.</p><div class="row"><button class="g" onclick="cpull()">Muat ulang dari cloud</button><button class="g" onclick="clogout()">Keluar</button></div>`
+ :`<h3>Sinkronisasi cloud</h3><p class="mut">Belum tersambung ke cloud.</p><button class="g" onclick="lock()">Masuk</button>`}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(CL.dirty){clearTimeout(ctimer);syncPush()}}else refresh()});
+window.addEventListener('beforeunload',e=>{if(CL.dirty){e.preventDefault();e.returnValue=''}});
 /* ---------- LAYAR KUNCI ---------- */
 function lockRender(){
  const has=!!CL.tok;
  $('#lkf').innerHTML=has?`<p class="mut">Tersambung sebagai ${esc(CL.email)}</p>`:`${CL.url&&CL.key?'':'<input id="lu" placeholder="Project URL Supabase"><input id="lkey" placeholder="Anon / publishable key">'}<input id="le" placeholder="Email" value="${esc(CL.email||'')}" autocomplete="username"><input id="lpw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')unlock()">`;
  $('#lke').textContent='';$('#lkb').disabled=false;$('#lkb').textContent='Masuk'}
-function lock(){sessionStorage.removeItem('hd.on');document.body.classList.add('locked');lockRender()}
-function openApp(){sessionStorage.setItem('hd.on','1');document.body.classList.remove('locked');go();if(CL.tok)startSync()}
+function lock(){if(CL.dirty){clearTimeout(ctimer);syncPush()}sessionStorage.removeItem('hd.on');document.body.classList.add('locked');lockRender()}
+async function openApp(){
+ lockRender();const btn=$('#lkb');btn.disabled=true;btn.textContent='Memuat data...';
+ try{if(!loaded){await ensure();await loadCloud()}
+  sessionStorage.setItem('hd.on','1');document.body.classList.remove('locked');go()
+ }catch(e){document.body.classList.add('locked');lockRender();$('#lke').textContent=e instanceof TypeError?'Tidak ada koneksi internet. Data tersimpan di cloud, jadi butuh internet.':'Gagal memuat data: '+e.message}}
 async function unlock(){
  const err=$('#lke'),btn=$('#lkb'),had=!!CL.tok,g=i=>document.getElementById(i);
  err.textContent='';btn.disabled=true;btn.textContent='Memproses...';
@@ -414,12 +445,12 @@ async function unlock(){
   if(had)await ensure();
   else{if(g('lu')){CL.url=g('lu').value.trim().replace(/\/+$/,'');CL.key=g('lkey').value.trim()}
    if(!CL.url||!CL.key||!g('le').value.trim()||!g('lpw').value)throw new Error('Lengkapi data masuk.');
-   await cauth({email:g('le').value.trim(),password:g('lpw').value},'password');await connectCloud()}
-  openApp()
+   await cauth({email:g('le').value.trim(),password:g('lpw').value},'password')}
  }catch(e){
-  if(had&&e instanceof TypeError)return openApp();
-  if(had){CL.tok=null;csave();lockRender();$('#lke').textContent='Sesi berakhir, silakan masuk lagi.'}
-  else{btn.disabled=false;btn.textContent='Masuk';err.textContent=e.message}}}
+  if(had&&!(e instanceof TypeError)){CL.tok=null;csave();lockRender();$('#lke').textContent='Sesi berakhir, silakan masuk lagi.'}
+  else{btn.disabled=false;btn.textContent='Masuk';err.textContent=e instanceof TypeError?'Tidak ada koneksi internet.':e.message}
+  return}
+ await openApp()}
 const V={kasir:vKasir,bom:vBom,stok:vStok,ana:vAna,kas:vKas,lap:vLap,soa:vSoa};
 sessionStorage.getItem('hd.on')?openApp():lock();
 </script>
