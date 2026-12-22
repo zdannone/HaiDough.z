@@ -9,11 +9,12 @@ Aplikasi web statis (HTML + JavaScript, tanpa server) untuk usaha kecil.
 - **Bahan & pembelian:** stok bahan, pembelian tunai atau utang, biaya rata-rata.
 - **Produksi:** opsi stok per produksi. Bahan dipotong saat produksi, penjualan mengurangi stok jadi.
 - **Status stok:** status Habis / Menipis / Aman dengan batas minimum per bahan, dan stok produk.
+- **Barang keluar non-penjualan:** paket rusak, ganti rugi ke pembeli (paket pengganti gratis), dan dimakan sendiri. Stok produk berkurang sebesar HPP. Rusak dan ganti rugi menjadi beban di laba rugi, sedangkan dimakan sendiri dicatat sebagai prive (mengurangi ekuitas, bukan laba). Ganti rugi wajib mencantumkan nama pembeli dan otomatis tercatat di SOA pembeli itu.
 - **Penyesuaian stok bahan:** kurangi, tambah, atau set sesuai hitungan fisik (rusak, kadaluarsa, tumpah, koreksi). Nilainya dijurnal sebagai beban operasional.
 - **Kas & biaya:** setoran modal, beban operasional, pembelian peralatan (tunai atau utang), daftar hutang usaha dan pelunasan (bisa dicicil).
 - **Laporan keuangan:** laba rugi, neraca, arus kas, jurnal umum dan buku besar per akun (kolom Debit, Kredit, Balance, dengan total).
 - **Analisis penjualan:** omzet, jumlah transaksi, pcs terjual, laba kotor dan margin dengan perbandingan ke periode sebelumnya, tren harian atau bulanan, produk dan paket terlaris, metode pembayaran, dan omzet per hari dalam seminggu.
-- **Pelanggan & SOA:** piutang per pelanggan, penerimaan pembayaran, Statement of Account per periode yang bisa dicetak.
+- **Pelanggan & SOA:** Kasir punya input **Nama pembeli** (opsional, wajib untuk kredit). Pembeli baru otomatis menjadi pelanggan. Semua pembelian (tunai, transfer, kredit) tampil di SOA pelanggan dalam format seperti jurnal: kolom Paket, Pcs, Debit, Kredit, dan Saldo, dengan total di bawahnya, diikuti rangkuman total per paket dan rangkuman ganti rugi. **Input manual** di bawah SOA memakai kolom yang sama dengan tabel (Tanggal, No., Paket, Pcs, Debit, Kredit) untuk tagihan lama, saldo awal piutang, atau pembayaran.
 
 ## Cara pasang di GitHub Pages
 
@@ -34,7 +35,7 @@ Untuk dijalankan lokal, cukup buka `index.html` di browser.
 
 ## Catatan pembukuan
 
-- Penjualan kredit: Dr Piutang, Cr Penjualan. Pembayaran piutang: Dr Kas, Cr Piutang.
+- Penjualan kredit: Dr Piutang, Cr Penjualan. Pembayaran piutang: Dr Kas, Cr Piutang. Penjualan tunai/transfer atas nama pembeli tampil di SOA dengan tagihan dan pembayaran yang saling meniadakan (saldo 0).
 - HPP dijurnal saat penjualan, dari bahan (BoM) atau dari persediaan barang jadi bila mode produksi aktif.
 - Pembelian utang dijurnal satu sisi (debit barang) sampai dibayar, jadi jurnal umum belum balance selama ada utang. Neraca tetap seimbang karena hutang usaha dihitung dari daftar hutang.
 - Peralatan dicatat sebagai aset dan belum disusutkan.
