@@ -272,7 +272,7 @@ function adjStok(){
 function outCard(){
  const opts=S.products.flatMap(p=>packs(p).map(k=>({p,k}))),H=(S.outs||[]).slice(-10).reverse(),JN={rusak:'Rusak',ganti:'Ganti rugi',konsumsi:'Dimakan sendiri'};
  return `<div class="card"><h2>Barang keluar non-penjualan</h2>
- <p class="mut" style="margin:0 0 8px">Untuk paket rusak, ganti rugi ke pembeli (paket pengganti gratis), atau dimakan sendiri. Stok berkurang. Nilai <b>ganti rugi dihitung dari harga jual</b>, sedangkan paket rusak dan dimakan sendiri dari HPP.</p>
+ <p class="mut" style="margin:0 0 8px">Untuk paket rusak, ganti rugi ke pembeli (paket pengganti gratis), atau dimakan sendiri. Stok berkurang. Nilainya dihitung dari <b>harga jual</b> paket.</p>
  <div class="fg"><label>Tanggal<input id="ot" type="date" value="${today()}"></label>
  <label>Jenis<select id="oj"><option value="rusak">Paket rusak</option><option value="ganti">Ganti rugi ke pembeli</option><option value="konsumsi">Dimakan sendiri</option></select></label>
  <label>Produk dan paket<select id="op">${opts.map(o=>`<option value="${o.p.id}|${o.k.id}">${esc(o.p.name)} ${esc(o.k.label)}</option>`).join('')}</select></label>
@@ -290,7 +290,7 @@ function addOut(){
  if(p.prodmode){if((p.stock||0)<pcs&&!confirm('Stok jadi '+p.name+' hanya '+(+(p.stock||0).toFixed(2))+' pcs. Lanjutkan?'))return}
  else if(p.bom.length){const kurang=p.bom.filter(b=>(mat(b.mid)?.stock||0)<b.qty/(p.yield||1)*pcs).map(b=>mat(b.mid)?.name);if(kurang.length&&!confirm('Stok bahan kurang: '+kurang.join(', ')+'. Lanjutkan?'))return}
  let cust='';if(jn=='ganti'){let c=S.customers.find(x=>x.name.toLowerCase()==bn.toLowerCase());if(!c){c={id:nid(),name:bn,phone:'',addr:''};S.customers.push(c)}cust=c.id}
- const cs=jn=='ganti'?k.price*n:cost(p)*pcs;
+ const cs=k.price*n;
  if(p.prodmode)p.stock=(p.stock||0)-pcs;else p.bom.forEach(b=>{const m=mat(b.mid);if(m)m.stock-=b.qty/(p.yield||1)*pcs});
  const acc={rusak:'rusak',ganti:'ganti',konsumsi:'priv'}[jn],lab={rusak:'Rusak',ganti:'Ganti rugi',konsumsi:'Dimakan sendiri'}[jn];
  if(cs>0)J(d,lab+': '+p.name+' '+k.label+' ×'+n+(bn&&jn=='ganti'?' - '+bn:'')+(note?' ('+note+')':''),'keluar',[{a:acc,d:cs,c:0},{a:p.prodmode?'bj':'per',d:0,c:cs}]);
