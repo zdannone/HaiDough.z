@@ -272,7 +272,7 @@ function adjStok(){
 function outCard(){
  const opts=S.products.flatMap(p=>packs(p).map(k=>({p,k}))),H=(S.outs||[]).slice(-10).reverse(),JN={rusak:'Rusak',ganti:'Ganti rugi',konsumsi:'Dimakan sendiri'};
  return `<div class="card"><h2>Barang keluar non-penjualan</h2>
- <p class="mut" style="margin:0 0 8px">Untuk paket rusak, ganti rugi ke pembeli (paket pengganti gratis), atau dimakan sendiri. Stok berkurang dan nilainya dihitung sebesar HPP.</p>
+ <p class="mut" style="margin:0 0 8px">Untuk paket rusak, ganti rugi ke pembeli (paket pengganti gratis), atau dimakan sendiri. Stok berkurang. Nilai <b>ganti rugi dihitung dari harga jual</b>, sedangkan paket rusak dan dimakan sendiri dari HPP.</p>
  <div class="fg"><label>Tanggal<input id="ot" type="date" value="${today()}"></label>
  <label>Jenis<select id="oj"><option value="rusak">Paket rusak</option><option value="ganti">Ganti rugi ke pembeli</option><option value="konsumsi">Dimakan sendiri</option></select></label>
  <label>Produk dan paket<select id="op">${opts.map(o=>`<option value="${o.p.id}|${o.k.id}">${esc(o.p.name)} ${esc(o.k.label)}</option>`).join('')}</select></label>
@@ -280,7 +280,7 @@ function outCard(){
  <label>Nama pembeli (wajib untuk ganti rugi)<input id="ob" list="pembeli2" placeholder="Untuk ganti rugi"></label><datalist id="pembeli2">${S.customers.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
  <label>Keterangan<input id="on" placeholder="Opsional"></label></div>
  <button class="b" style="margin-top:10px" onclick="addOut()">Catat</button>
- ${H.length?`<div style="overflow-x:auto"><table><tr><th>Tanggal</th><th>Jenis</th><th>Produk</th><th class="r">Jumlah</th><th>Pembeli / keterangan</th><th class="r">Nilai (HPP)</th></tr>${H.map(h=>`<tr><td>${h.date}</td><td>${JN[h.jenis]}</td><td>${esc(h.name)}</td><td class="r">${h.n} paket (${+h.pcs.toFixed(2)} pcs)</td><td>${esc(h.buyer?h.buyer+(h.note?' - '+h.note:''):h.note)}</td><td class="r">${rp(h.v)}</td></tr>`).join('')}</table></div>`:''}</div>`}
+ ${H.length?`<div style="overflow-x:auto"><table><tr><th>Tanggal</th><th>Jenis</th><th>Produk</th><th class="r">Jumlah</th><th>Pembeli / keterangan</th><th class="r">Nilai</th></tr>${H.map(h=>`<tr><td>${h.date}</td><td>${JN[h.jenis]}</td><td>${esc(h.name)}</td><td class="r">${h.n} paket (${+h.pcs.toFixed(2)} pcs)</td><td>${esc(h.buyer?h.buyer+(h.note?' - '+h.note:''):h.note)}</td><td class="r">${rp(h.v)}</td></tr>`).join('')}</table></div>`:''}</div>`}
 function addOut(){
  const[pid,kid]=val('op').split('|'),p=prod(pid);if(!p)return alert('Pilih produk terlebih dahulu.');
  const k=pk(p,+kid),n=num('oq'),d=val('ot')||today(),jn=val('oj'),note=val('on').trim(),bn=val('ob').trim();
@@ -290,7 +290,7 @@ function addOut(){
  if(p.prodmode){if((p.stock||0)<pcs&&!confirm('Stok jadi '+p.name+' hanya '+(+(p.stock||0).toFixed(2))+' pcs. Lanjutkan?'))return}
  else if(p.bom.length){const kurang=p.bom.filter(b=>(mat(b.mid)?.stock||0)<b.qty/(p.yield||1)*pcs).map(b=>mat(b.mid)?.name);if(kurang.length&&!confirm('Stok bahan kurang: '+kurang.join(', ')+'. Lanjutkan?'))return}
  let cust='';if(jn=='ganti'){let c=S.customers.find(x=>x.name.toLowerCase()==bn.toLowerCase());if(!c){c={id:nid(),name:bn,phone:'',addr:''};S.customers.push(c)}cust=c.id}
- const cs=cost(p)*pcs;
+ const cs=jn=='ganti'?k.price*n:cost(p)*pcs;
  if(p.prodmode)p.stock=(p.stock||0)-pcs;else p.bom.forEach(b=>{const m=mat(b.mid);if(m)m.stock-=b.qty/(p.yield||1)*pcs});
  const acc={rusak:'rusak',ganti:'ganti',konsumsi:'priv'}[jn],lab={rusak:'Rusak',ganti:'Ganti rugi',konsumsi:'Dimakan sendiri'}[jn];
  if(cs>0)J(d,lab+': '+p.name+' '+k.label+' ×'+n+(bn&&jn=='ganti'?' - '+bn:'')+(note?' ('+note+')':''),'keluar',[{a:acc,d:cs,c:0},{a:p.prodmode?'bj':'per',d:0,c:cs}]);
