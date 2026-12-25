@@ -78,7 +78,7 @@ const save=()=>{if(!loaded)return;const j=jx();if(j===lastJ)return;lastJ=j;S.mt=
 const nid=()=>S.seq++;
 const $=s=>document.querySelector(s);
 const rp=n=>(Math.round(n)<0?'-':'')+'Rp '+Math.abs(Math.round(n)).toLocaleString('id-ID');
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const val=i=>document.getElementById(i).value;
 const num=i=>+val(i)||0;
@@ -96,8 +96,9 @@ let tab='kasir',C={cart:[],disc:0,method:'tunai',buyer:'',dp:0,paid:0,q:''};
 let R={from:today().slice(0,8)+'01',to:today()};
 let O={cust:'',from:today().slice(0,8)+'01',to:today()};
 const TABS={kasir:'Kasir',bom:'Produk & BoM',stok:'Status stok',kas:'Kas & biaya',lap:'Laporan keuangan',ana:'Analisis penjualan',soa:'Pelanggan & SOA'};
-function go(t){if(t)tab=t;save();
- $('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="go('${k}')">${v}${k=='stok'&&alertN()?' ('+alertN()+')':''}</button>`).join('');
+let lastDay=today();
+function go(t){if(t)tab=t;const td=today();if(td!==lastDay){[R,O,A].forEach(x=>{if(x.to===lastDay)x.to=td});lastDay=td}save();
+ $('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="go('${k}')">${v}${k=='stok'&&alertN()?' ('+alertN()+')':''}${k=='soa'&&pendN()?' ('+pendN()+')':''}</button>`).join('');
  $('#app').innerHTML=V[tab]();cpanel();}
 
 /* ---------- KASIR ---------- */
@@ -411,27 +412,28 @@ function vSoa(){
   <label>Debit (tagihan)<input id="mdb" type="number" min="0" placeholder="0"></label><label>Kredit (pembayaran)<input id="mkr" type="number" min="0" placeholder="0"></label>
   <label>Debit dicatat sebagai<select id="mjn"><option value="jual">Penjualan kredit</option><option value="saldo">Saldo awal piutang</option></select></label><label>Metode kredit<select id="mmt"><option>Tunai</option><option>Transfer</option></select></label></div>
   <button class="b" style="margin-top:10px" onclick="addManual()">Tambah ke SOA</button></div>
-  <div class="card noprint"><h2>Retur barang (titip jual)</h2><p class="mut" style="margin:0 0 8px">Barang yang dikembalikan pelanggan yang sudah membayar penuh. <b>Tagihan tidak berubah.</b> Barang yang layak <b>menambah stok</b> kita, yang tidak layak dicatat sebagai <b>Kerugian retur tidak layak</b>. Barang penggantinya dikirim kemudian dan dicatat sebagai <b>Beban ganti rugi</b> (dari harga jual).</p>
+  <div class="card noprint"><h2>Retur barang (titip jual)</h2><p class="mut" style="margin:0 0 8px">Barang yang dikembalikan pelanggan yang sudah membayar penuh. <b>Tagihan tidak berubah.</b> Barang yang layak <b>menambah stok</b> kita, yang tidak layak dicatat sebagai <b>Kerugian retur tidak layak</b>. Barang penggantinya dikirim kemudian lewat kartu <b>Pengganti retur yang belum dikirim</b> di bagian atas halaman ini, atau pilih diganti langsung sekarang. Nilainya dicatat sebagai <b>Beban ganti rugi</b> (dari harga jual).</p>
   <div class="fg"><label>Tanggal<input id="rt" type="date" value="${today()}"></label>
   <label>Produk dan paket<select id="rp">${S.products.flatMap(p=>packs(p).map(k=>`<option value="${p.id}|${k.id}">${esc(p.name)} ${esc(k.label)}</option>`)).join('')}</select></label>
   <label>Jumlah paket<input id="rq" type="number" min="1" step="any" value="1"></label>
   <label>Kondisi barang<select id="rk"><option value="jual">Layak, tambah ke stok</option><option value="buang">Tidak bisa dijual</option></select></label>
-  <label>Penggantian<select id="rg"><option value="ya">Diganti barang baru (dikirim kemudian)</option><option value="tidak">Tidak diganti</option></select></label>
+  <label>Penggantian<select id="rg"><option value="ya">Diganti barang baru (dikirim kemudian)</option><option value="langsung">Diganti langsung sekarang</option><option value="tidak">Tidak diganti</option></select></label>
   <label>Keterangan<input id="rn" placeholder="Opsional"></label></div>
   <button class="b" style="margin-top:10px" onclick="addRetur()">Catat retur</button></div>`}
  return `<div class="card noprint"><h2>Pelanggan</h2><div class="row"><input id="cn" placeholder="Nama"><input id="cp" placeholder="Telepon"><input id="ca" placeholder="Alamat"><button class="b" onclick="addCust()">Tambah</button></div>
  <div class="row"><select onchange="O.cust=this.value;go()"><option value="">Pilih pelanggan</option>${S.customers.map(x=>`<option value="${x.id}" ${O.cust==x.id?'selected':''}>${esc(x.name)} · ${rp(ledger(x.id,'','').rows.reduce((s,e)=>s+e.debit-e.credit,0))}</option>`).join('')}</select>
  <input type="date" value="${O.from}" onchange="O.from=this.value;go()"><input type="date" value="${O.to}" onchange="O.to=this.value;go()"><button class="g" onclick="print()">Cetak SOA</button></div></div>${pendGanti()}${body}`}
 function addCust(){const name=val('cn').trim();if(!name)return;S.customers.push({id:nid(),name,phone:val('cp'),addr:val('ca')});go()}
+const pendN=()=>(S.gantis||[]).filter(g=>!g.done).length;
 function pendGanti(){
  const P=(S.gantis||[]).filter(g=>!g.done);if(!P.length)return '';
  return `<div class="card noprint"><h2>Pengganti retur yang belum dikirim (${P.length})</h2><div class="row"><label>Tanggal kirim</label><input id="rgd" type="date" value="${today()}"></div>
  <div style="overflow-x:auto"><table><tr><th>Pelanggan</th><th>Paket</th><th class="r">Jumlah</th><th class="r">Nilai</th><th></th></tr>
  ${P.map(g=>{const c=S.customers.find(x=>x.id==g.cust),p=prod(g.pid),k=p?pk(p,g.kid):null;return `<tr><td>${esc(c?.name||'')}</td><td>${esc(g.name)}</td><td class="r">${g.n} paket</td><td class="r">${rp(k?k.price*g.n:0)}</td><td><button class="b" onclick="kirimPengganti(${g.id})">Kirim pengganti</button></td></tr>`}).join('')}</table></div></div>`}
-function kirimPengganti(id){
+function kirimPengganti(id,tgl){
  const g=S.gantis.find(x=>x.id==id);if(!g||g.done)return;
  const p=prod(g.pid);if(!p)return alert('Produk sudah tidak ada.');
- const k=pk(p,g.kid),pcs=g.n*k.qty,d=val('rgd')||today();
+ const k=pk(p,g.kid),pcs=g.n*k.qty,d=tgl||val('rgd')||today();
  if(p.prodmode){if((p.stock||0)<pcs&&!confirm('Stok jadi '+p.name+' hanya '+(+(p.stock||0).toFixed(2))+' pcs. Lanjutkan?'))return}
  else if(p.bom.length){const kurang=p.bom.filter(b=>(mat(b.mid)?.stock||0)<b.qty/(p.yield||1)*pcs).map(b=>mat(b.mid)?.name);if(kurang.length&&!confirm('Stok bahan kurang: '+kurang.join(', ')+'. Lanjutkan?'))return}
  const v=k.price*g.n;
@@ -451,7 +453,7 @@ function addRetur(){
  const loss=resell?0:cost(p)*pcs;
  if(loss>0)J(d,'Kerugian retur tidak layak: '+name+' ×'+n,'retur',[{a:'rugiretur',d:loss,c:0},{a:'hpp',d:0,c:loss}]);
  const rid=nid();S.returs.push({id:rid,date:d,cust:c.id,pname:p.name,name,n,pcs,v,cogsBack:cb,loss,resell,note,noTagihan:true});
- if(val('rg')!='tidak')S.gantis.push({id:nid(),ret:rid,cust:c.id,pid:p.id,kid:k.id,name,n,done:false});go()}
+ const rg=val('rg');if(rg!='tidak'){const gid=nid();S.gantis.push({id:gid,ret:rid,cust:c.id,pid:p.id,kid:k.id,name,n,done:false});if(rg=='langsung'){kirimPengganti(gid,d);return}}go()}
 function pelunasanCard(c){
  const sisa=ledger(c.id,'','').rows.reduce((s,e)=>s+e.debit-e.credit,0);
  return `<div class="card noprint"><h2>Pelunasan piutang</h2>
