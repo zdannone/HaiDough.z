@@ -5,6 +5,7 @@ Aplikasi web statis (HTML + JavaScript, tanpa server) untuk usaha kecil.
 ## Fitur
 
 - **Kasir (POS):** tombol paket per produk (misal 1 pcs, 3 pcs, 12 pcs), diskon, pembayaran tunai/transfer/kredit, uang diterima dan kembalian, uang muka untuk kredit, cetak struk.
+- **Kembalian disimpan sebagai saldo pembeli:** bila pembeli (dengan nama) membayar lebih dan tidak diberi kembalian, centang opsi di Kasir. Kelebihannya menjadi saldo titipan (tampil di SOA dan Neraca sebagai kewajiban), dan bisa dipakai di pembelian berikutnya dengan mencentang Pakai saldo titipan.
 - **Batalkan penjualan:** tombol **Batalkan** di Riwayat penjualan (tab Kasir) mengembalikan stok bahan, stok jadi, dan kemasan, serta menghapus jurnal dan baris SOA-nya. Nomor invoice tidak dipakai ulang dan penjualannya tetap tercatat sebagai dibatalkan.
 - **Produk & BoM:** resep per adonan dengan hasil per resep (pcs), HPP otomatis, paket penjualan per produk, resep standar 10 bahan.
 - **Kemasan per paket:** tiap paket penjualan punya daftar kemasannya sendiri (misalnya box atau plastik) di Produk & BoM. Kemasan dipotong per paket yang terjual, masuk HPP, ikut dikurangi saat pengganti, serta saat paket rusak atau dimakan sendiri (bisa dipilih Ikut terpakai atau Tidak dipakai), serta dikembalikan saat retur layak.

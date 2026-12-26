@@ -83,7 +83,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const val=i=>document.getElementById(i).value;
 const num=i=>+val(i)||0;
 const ACC={kas:'Kas',piu:'Piutang usaha',per:'Persediaan bahan',mod:'Modal',jual:'Penjualan',hpp:'Harga pokok penjualan',beb:'Beban operasional',alat:'Peralatan',bj:'Persediaan barang jadi',rusak:'Beban barang rusak',ganti:'Beban ganti rugi',rugiretur:'Kerugian retur tidak layak',perl:'Beban perlengkapan',priv:'Prive (pengambilan pribadi)'};
-const TYPE={jual:'Penjualan tunai/transfer',dp:'Uang muka penjualan kredit',bayar:'Penerimaan piutang',modal:'Setoran modal',beli:'Pembelian bahan',biaya:'Pembayaran beban',alat:'Pembelian peralatan tunai',lunas:'Pelunasan hutang',prive:'Prive (penarikan uang pribadi)',perlengkapan:'Pembayaran beban perlengkapan'};
+const TYPE={jual:'Penjualan tunai/transfer',dp:'Uang muka penjualan kredit',bayar:'Penerimaan piutang',modal:'Setoran modal',beli:'Pembelian bahan',biaya:'Pembayaran beban',alat:'Pembelian peralatan tunai',lunas:'Pelunasan hutang',titipan:'Titipan pembeli (kelebihan bayar)',prive:'Prive (penarikan uang pribadi)',perlengkapan:'Pembayaran beban perlengkapan'};
 function J(date,desc,type,lines){const i=nid();S.journal.push({id:i,date,desc,type,lines:lines.filter(l=>l.d||l.c)});return i}
 const rng=(d,f,t)=>(!f||d>=f)&&(!t||d<=t);
 function bal(a,f,t){let s=0;S.journal.forEach(j=>{if(rng(j.date,f,t))j.lines.forEach(l=>{if(l.a==a)s+=l.d-l.c})});return s}
@@ -92,7 +92,7 @@ const prod=i=>S.products.find(p=>p.id==i);
 const cost=p=>p.prodmode?(p.fgcost||0):p.bom.length?p.bom.reduce((s,b)=>s+b.qty*(mat(b.mid)?.cost||0),0)/(p.yield||1):(p.cost||0);
 const serv=p=>p.prodmode?(p.stock||0):p.bom.length?Math.floor(Math.min(...p.bom.map(b=>(mat(b.mid)?.stock||0)/b.qty))*(p.yield||1)):null;
 
-let tab='kasir',C={cart:[],disc:0,method:'tunai',buyer:'',dp:0,paid:0,q:''};
+let tab='kasir',C={cart:[],disc:0,method:'tunai',buyer:'',dp:0,paid:0,pakaiSaldo:false,simpan:false,q:''};
 let R={from:today().slice(0,8)+'01',to:today()};
 let O={cust:'',from:today().slice(0,8)+'01',to:today()};
 const TABS={kasir:'Kasir',bom:'Produk & BoM',stok:'Status stok',kas:'Kas & biaya',lap:'Laporan keuangan',ana:'Analisis penjualan',soa:'Pelanggan & SOA'};
@@ -110,15 +110,19 @@ function vKasir(){
  <div class="prods">${S.products.filter(p=>p.name.toLowerCase().includes(q)).flatMap(p=>packs(p).map(k=>{const s=serv(p);return `<button class="prod" onclick="add(${p.id},${k.id})"><b>${esc(p.name)} ${esc(k.label)}</b><span>${rp(k.price)}</span><small>${cap(p,k)}</small></button>`})).join('')||'<p class="mut">Belum ada produk. Tambahkan di tab Produk & BoM.</p>'}</div></section>
  <aside class="card"><h2>Keranjang</h2>
  ${C.cart.length?`<table>${C.cart.map((l,i)=>{const p=prod(l.pid),k=pk(p,l.pk);return `<tr><td>${esc(p.name)} ${esc(k.label)}<br><small class="mut">${rp(k.price)}</small></td><td><input type="number" min="1" value="${l.qty}" style="width:64px" onchange="C.cart[${i}].qty=Math.max(1,+this.value||1);go()"></td><td class="r">${rp(l.qty*k.price)}</td><td><button class="g" aria-label="Hapus" onclick="C.cart.splice(${i},1);go()">×</button></td></tr>`}).join('')}</table>`:'<p class="mut">Pilih produk untuk memulai transaksi.</p>'}
- <div class="row"><label>Nama pembeli</label><input list="pembeli" placeholder="${C.method=='kredit'?'Wajib untuk kredit':'Opsional'}" value="${esc(C.buyer)}" onchange="C.buyer=this.value;go()"><datalist id="pembeli">${S.customers.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></div>
+ <div class="row"><label>Nama pembeli</label><input list="pembeli" placeholder="${C.method=='kredit'?'Wajib untuk kredit':'Opsional'}" value="${esc(C.buyer)}" onchange="C.buyer=this.value;C.pakaiSaldo=false;C.simpan=false;go()"><datalist id="pembeli">${S.customers.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></div>
  <div class="row"><label>Diskon (Rp)</label><input type="number" min="0" value="${C.disc}" onchange="C.disc=+this.value||0;go()"></div>
  <div class="row"><label>Pembayaran</label><select onchange="C.method=this.value;go()">${['tunai','transfer','kredit'].map(m=>`<option ${C.method==m?'selected':''}>${m}</option>`).join('')}</select></div>
  ${C.method=='kredit'?`<div class="row"><label>Uang muka</label><input type="number" min="0" value="${C.dp}" onchange="C.dp=+this.value||0;go()"></div>`:''}
  <div class="tot">${rp(total)}</div>
- ${C.method!='kredit'?`<div class="row"><label>Uang diterima</label><input type="number" min="0" value="${C.paid||''}" onchange="C.paid=+this.value||0;go()"></div>
- <div class="row">${[total,10000,20000,50000,100000].map((v,i)=>`<button class="g" onclick="C.paid=${v};go()">${i?rp(v):'Uang pas'}</button>`).join('')}</div>
- <div class="row"><b>Kembalian</b><span style="margin-left:auto" class="${C.paid&&C.paid<total?'neg':''}">${C.paid?(C.paid>=total?rp(C.paid-total):'Kurang '+rp(total-C.paid)):'-'}</span></div>`:''}
- <div class="row"><button class="b" onclick="checkout()" style="flex:1">Bayar</button><button class="g" onclick="C.cart=[];C.disc=0;C.dp=0;C.paid=0;C.buyer='';go()">Kosongkan</button></div></aside></div>${riwayat()}`}
+ ${C.method!='kredit'?(()=>{const D=C.buyer.trim()?titipanOf(C.buyer):0,use=C.pakaiSaldo?Math.min(D,total):0,rest=total-use,over=C.paid>rest?C.paid-rest:0;return `${D>0?`<div class="row"><label><input type="checkbox" ${C.pakaiSaldo?'checked':''} onchange="C.pakaiSaldo=this.checked;go()"> Pakai saldo titipan pembeli (${rp(D)})</label></div>`:''}
+ ${use>0?`<div class="row"><span class="mut">Dipotong dari saldo ${rp(use)}, sisa dibayar ${rp(rest)}</span></div>`:''}
+ <div class="row"><label>Uang diterima</label><input type="number" min="0" value="${C.paid||''}" onchange="C.paid=+this.value||0;go()"></div>
+ <div class="row">${[rest,10000,20000,50000,100000].map((v,i)=>`<button class="g" onclick="C.paid=${v};go()">${i?rp(v):'Uang pas'}</button>`).join('')}</div>
+ ${over>0&&C.buyer.trim()?`<div class="row"><label><input type="checkbox" ${C.simpan?'checked':''} onchange="C.simpan=this.checked;go()"> Kembalian ${rp(over)} disimpan sebagai saldo pembeli</label></div>`:''}
+ <div class="row"><b>${C.simpan&&over>0&&C.buyer.trim()?'Disimpan sebagai saldo':'Kembalian'}</b><span style="margin-left:auto" class="${C.paid&&C.paid<rest?'neg':''}">${C.paid?(C.paid>=rest?rp(C.paid-rest):'Kurang '+rp(rest-C.paid)):'-'}</span></div>`})():''}
+ <div class="row"><button class="b" onclick="checkout()" style="flex:1">Bayar</button><button class="g" onclick="C.cart=[];C.disc=0;C.dp=0;C.paid=0;C.buyer='';C.pakaiSaldo=false;C.simpan=false;go()">Kosongkan</button></div></aside></div>${riwayat()}`}
+function titipanOf(nm){const c=S.customers.find(x=>x.name.toLowerCase()==String(nm).trim().toLowerCase());if(!c)return 0;const v=ledger(c.id,'','').rows.reduce((x,e)=>x+e.debit-e.credit,0);return v<-0.5?-v:0}
 let RL=15;
 function riwayat(){
  const L=[...S.sales].reverse().slice(0,RL);
@@ -162,7 +166,8 @@ function checkout(){
  const cogsFg=items.filter(i=>i.fg).reduce((s,i)=>s+i.qty*i.cost,0);
  const nm=C.buyer.trim();
  if(C.method=='kredit'&&!nm)return alert('Isi nama pembeli untuk penjualan kredit.');
- if(C.method!='kredit'&&C.paid&&C.paid<total)return alert('Uang diterima kurang dari total.');
+ const nk=C.method!='kredit',D=nm?titipanOf(nm):0,use=nk&&C.pakaiSaldo?Math.min(D,total):0,rest=total-use,titip=nk&&C.simpan&&nm&&C.paid>rest?C.paid-rest:0;
+ if(nk&&C.paid&&C.paid<rest)return alert('Uang diterima kurang dari total.');
  const need={},fg={};C.cart.forEach(l=>{const p=prod(l.pid),q=l.qty*pk(p,l.pk).qty;if(p.prodmode)fg[p.id]=(fg[p.id]||0)+q;else p.bom.forEach(b=>need[b.mid]=(need[b.mid]||0)+b.qty/(p.yield||1)*q);kemList(pk(p,l.pk)).forEach(b=>need[b.mid]=(need[b.mid]||0)+b.qty*l.qty)});
  const short=Object.entries(need).filter(([m,q])=>mat(m).stock<q).map(([m])=>mat(m).name).concat(Object.entries(fg).filter(([i,q])=>(prod(i).stock||0)<q).map(([i])=>'stok jadi '+prod(i).name));
  if(short.length&&!confirm('Stok kurang: '+short.join(', ')+'. Lanjutkan?'))return;
@@ -171,18 +176,20 @@ function checkout(){
  const no='INV-'+String(S.sales.length+1).padStart(4,'0'),date=today();
  let cust='';if(nm){let c=S.customers.find(x=>x.name.toLowerCase()==nm.toLowerCase());if(!c){c={id:nid(),name:nm,phone:'',addr:''};S.customers.push(c)}cust=c.id}
  const kredit=C.method=='kredit',dp=kredit?Math.min(C.dp,total):0;
- const sale={id:nid(),no,date,cust,items,sub,disc:C.disc,total,method:C.method,cogs,paid:C.method=='kredit'?0:(C.paid||total)};
+ const sale={id:nid(),no,date,cust,items,sub,disc:C.disc,total,method:C.method,cogs,paid:C.method=='kredit'?0:(C.paid||rest),useSaldo:use,titip};
  S.sales.push(sale);const j0=S.journal.length;
  if(kredit){J(date,'Penjualan kredit '+no,'jual',[{a:'piu',d:total-dp,c:0},{a:'kas',d:dp,c:0},{a:'jual',d:0,c:total}]);
   if(dp)S.payments.push({id:nid(),date,cust,ref:no,amount:dp,note:'Uang muka '+no,journaled:true})}
- else{J(date,'Penjualan '+no+' ('+C.method+')','jual',[{a:'kas',d:total,c:0},{a:'jual',d:0,c:total}]);if(cust&&total>0)S.payments.push({id:nid(),date,cust,ref:no,amount:total,note:'Pembayaran '+C.method,journaled:true})}
+ else{J(date,'Penjualan '+no+' ('+C.method+')'+(use?' + saldo titipan':''),'jual',[{a:'kas',d:rest,c:0},{a:'piu',d:use,c:0},{a:'jual',d:0,c:total}]);if(cust&&rest>0)S.payments.push({id:nid(),date,cust,ref:no,amount:rest,note:'Pembayaran '+C.method,journaled:true});
+  if(titip>0){J(date,'Titipan pembeli '+nm+' ('+no+')','titipan',[{a:'kas',d:titip,c:0},{a:'piu',d:0,c:titip}]);S.payments.push({id:nid(),date,cust,ref:no,amount:titip,note:'Titipan (kelebihan bayar) '+no,journaled:true})}}
  if(cogs)J(date,'HPP '+no,'hpp',[{a:'hpp',d:cogs,c:0},{a:'per',d:0,c:cogs-cogsFg},{a:'bj',d:0,c:cogsFg}]);
  sale.jid=S.journal.slice(j0).map(j=>j.id);sale.use={need,fg};
- C={...C,cart:[],disc:0,dp:0,paid:0,q:'',buyer:''};go();struk(sale,dp);
+ C={...C,cart:[],disc:0,dp:0,paid:0,q:'',buyer:'',pakaiSaldo:false,simpan:false};go();struk(sale,dp);
 }
 function struk(s,dp){
- $('#struk').innerHTML=`<b>HAI DOUGH.Z</b><br>Struk ${s.no}${s.cust?'<br>Pembeli: '+esc(S.customers.find(c=>c.id==s.cust)?.name||''):''}<br>${s.date}<hr>${s.items.map(i=>`${esc(i.name)}<br>&nbsp;${i.qty} x ${rp(i.price)} = ${rp(i.qty*i.price)}`).join('<br>')}<hr>Diskon: ${rp(s.disc)}<br><b>Total: ${rp(s.total)}</b><br>Bayar: ${s.method}${dp?' (uang muka '+rp(dp)+')':''}${s.method!='kredit'?'<br>Diterima: '+rp(s.paid)+'<br>Kembalian: '+rp(s.paid-s.total):''}<br>Terima kasih`;
- if(confirm('Transaksi tersimpan.'+(s.method!='kredit'?' Kembalian: '+rp(s.paid-s.total)+'.':'')+' Cetak struk?')){document.body.classList.add('ps');window.print();document.body.classList.remove('ps')}}
+ const kb=s.paid-(s.total-(s.useSaldo||0))-(s.titip||0);
+ $('#struk').innerHTML=`<b>HAI DOUGH.Z</b><br>Struk ${s.no}${s.cust?'<br>Pembeli: '+esc(S.customers.find(c=>c.id==s.cust)?.name||''):''}<br>${s.date}<hr>${s.items.map(i=>`${esc(i.name)}<br>&nbsp;${i.qty} x ${rp(i.price)} = ${rp(i.qty*i.price)}`).join('<br>')}<hr>Diskon: ${rp(s.disc)}<br><b>Total: ${rp(s.total)}</b><br>Bayar: ${s.method}${dp?' (uang muka '+rp(dp)+')':''}${s.useSaldo?'<br>Pakai saldo titipan: '+rp(s.useSaldo):''}${s.method!='kredit'?'<br>Diterima: '+rp(s.paid)+'<br>Kembalian: '+rp(kb)+(s.titip?'<br>Disimpan sbg saldo: '+rp(s.titip):''):''}<br>Terima kasih`;
+ if(confirm('Transaksi tersimpan.'+(s.method!='kredit'?' Kembalian: '+rp(kb)+'.'+(s.titip?' Disimpan sebagai saldo: '+rp(s.titip)+'.':''):'')+' Cetak struk?')){document.body.classList.add('ps');window.print();document.body.classList.remove('ps')}}
 
 /* ---------- PRODUK & BoM ---------- */
 function vBom(){
@@ -395,7 +402,8 @@ function payDebt(id){const p=S.payables.find(x=>x.id==id),sisa=p.total-p.pays.re
 const row=(a,b,c)=>`<tr class="${c||''}"><td>${a}</td><td class="r ${b<0?'neg':''}">${rp(b)}</td></tr>`;
 function vLap(){
  const{from:f,to:t}=R,pend=-bal('jual',f,t),hpp=bal('hpp',f,t),beb=bal('beb',f,t),rs=bal('rusak',f,t),gr=bal('ganti',f,t),rk=bal('rugiretur',f,t),pl=bal('perl',f,t),lk=pend-hpp,ln=lk-beb-pl-rs-gr-rk;
- const kas=bal('kas','',t),piu=bal('piu','',t),per=bal('per','',t),alat=bal('alat','',t),bj=bal('bj','',t),priv=bal('priv','',t),hut=S.payables.reduce((x,p)=>p.date<=t?x+p.total-p.pays.filter(y=>y.date<=t).reduce((q,y)=>q+y.amount,0):x,0),mod=-bal('mod','',t),laba=-(bal('jual','',t)+bal('hpp','',t)+bal('beb','',t)+bal('rusak','',t)+bal('ganti','',t)+bal('rugiretur','',t)+bal('perl','',t));
+ const kas=bal('kas','',t),piu0=bal('piu','',t),per=bal('per','',t),alat=bal('alat','',t),bj=bal('bj','',t),priv=bal('priv','',t),hut=S.payables.reduce((x,p)=>p.date<=t?x+p.total-p.pays.filter(y=>y.date<=t).reduce((q,y)=>q+y.amount,0):x,0),mod=-bal('mod','',t),laba=-(bal('jual','',t)+bal('hpp','',t)+bal('beb','',t)+bal('rusak','',t)+bal('ganti','',t)+bal('rugiretur','',t)+bal('perl','',t));
+ const sdo=S.customers.map(c=>ledger(c.id,'',t).rows.reduce((x,e)=>x+e.debit-e.credit,0)),titip=-sdo.filter(v=>v<-0.5).reduce((x,v)=>x+v,0),piu=piu0+titip;
  const flow={};S.journal.forEach(j=>{if(rng(j.date,f,t)){const n=j.lines.filter(l=>l.a=='kas').reduce((s,l)=>s+l.d-l.c,0);if(n)flow[j.type]=(flow[j.type]||0)+n}});
  const open=f?bal('kas','',new Date(new Date(f)-864e5).toISOString().slice(0,10)):0;
  const net=Object.values(flow).reduce((a,b)=>a+b,0);
@@ -403,8 +411,8 @@ function vLap(){
  const td=JL.reduce((s,j)=>s+j.lines.reduce((x,l)=>x+l.d,0),0),tc=JL.reduce((s,j)=>s+j.lines.reduce((x,l)=>x+l.c,0),0);
  return `<div class="card noprint"><div class="row"><label>Periode</label><input type="date" value="${f}" onchange="R.from=this.value;go()"><span>s/d</span><input type="date" value="${t}" onchange="R.to=this.value;go()"><button class="g" onclick="print()">Cetak</button></div></div>
  <div class="cols"><div class="card"><h2>Laba rugi</h2><table>${row('Penjualan bersih',pend)}${row('HPP',-hpp)}${row('Laba kotor',lk,'h')}${row('Beban operasional',-beb)}${row('Beban perlengkapan',-pl)}${rs?row('Beban barang rusak',-rs):''}${gr?row('Beban ganti rugi',-gr):''}${rk?row('Kerugian retur tidak layak',-rk):''}${row('Laba bersih',ln,'t')}</table></div>
- <div class="card"><h2>Neraca per ${t}</h2><table><tr class="h"><td colspan=2>Aset</td></tr>${row('Kas',kas)}${row('Piutang usaha',piu)}${row('Persediaan bahan',per)}${row('Persediaan barang jadi',bj)}${row('Peralatan',alat)}${row('Total aset',kas+piu+per+bj+alat,'t')}<tr class="h"><td colspan=2>Kewajiban</td></tr>${row('Hutang usaha',hut)}<tr class="h"><td colspan=2>Ekuitas</td></tr>${row('Modal',mod)}${priv?row('Prive (pengambilan pribadi)',-priv):''}${row('Laba ditahan (kumulatif)',laba)}${row('Total ekuitas',mod+laba-priv,'t')}</table>
- <p class="${Math.abs(kas+piu+per+bj+alat-hut-mod-laba+priv)<1?'mut':'neg'}">${Math.abs(kas+piu+per+bj+alat-hut-mod-laba+priv)<1?'Neraca seimbang.':'Neraca tidak seimbang, periksa jurnal.'}</p></div>
+ <div class="card"><h2>Neraca per ${t}</h2><table><tr class="h"><td colspan=2>Aset</td></tr>${row('Kas',kas)}${row('Piutang usaha',piu)}${row('Persediaan bahan',per)}${row('Persediaan barang jadi',bj)}${row('Peralatan',alat)}${row('Total aset',kas+piu+per+bj+alat,'t')}<tr class="h"><td colspan=2>Kewajiban</td></tr>${row('Hutang usaha',hut)}${titip>0?row('Titipan pembeli (saldo lebih bayar)',titip):''}<tr class="h"><td colspan=2>Ekuitas</td></tr>${row('Modal',mod)}${priv?row('Prive (pengambilan pribadi)',-priv):''}${row('Laba ditahan (kumulatif)',laba)}${row('Total ekuitas',mod+laba-priv,'t')}</table>
+ <p class="${Math.abs(kas+piu+per+bj+alat-hut-titip-mod-laba+priv)<1?'mut':'neg'}">${Math.abs(kas+piu+per+bj+alat-hut-titip-mod-laba+priv)<1?'Neraca seimbang.':'Neraca tidak seimbang, periksa jurnal.'}</p></div>
  <div class="card"><h2>Arus kas</h2><table>${row('Saldo awal',open,'h')}${Object.entries(flow).map(([k,v])=>row(TYPE[k]||k,v)).join('')}${row('Arus kas bersih',net,'t')}${row('Saldo akhir',open+net,'t')}</table></div></div>
  ${jurnalCard(f,t)}`}
 
@@ -509,7 +517,7 @@ function addRetur(){
 function pelunasanCard(c){
  const sisa=ledger(c.id,'','').rows.reduce((s,e)=>s+e.debit-e.credit,0);
  return `<div class="card noprint"><h2>Pelunasan piutang</h2>
- <p style="margin:0 0 8px">Sisa tagihan ${esc(c.name)}: <b>${rp(sisa)}</b></p>
+ <p style="margin:0 0 8px">${sisa<-0.5?'Saldo titipan':'Sisa tagihan'} ${esc(c.name)}: <b>${rp(Math.abs(sisa))}</b>${sisa<-0.5?' <span class="mut">(dipakai otomatis di Kasir bila dicentang)</span>':''}</p>
  ${sisa>0.5?`<div class="fg"><label>Tanggal<input id="pld" type="date" value="${today()}"></label><label>Metode<select id="plm"><option>Tunai</option><option>Transfer</option></select></label><label>Jumlah dibayar<input id="pla" type="number" min="0" value="${Math.round(sisa)}"></label></div>
  <div class="row" style="margin-top:10px"><button class="b" onclick="payPiutang(true)">Lunasi semua (${rp(sisa)})</button><button class="g" onclick="payPiutang(false)">Bayar sesuai jumlah di atas</button></div>
  <p class="mut" style="margin:8px 0 0">Jumlah terisi sebesar sisa tagihan. Ubah angkanya kalau dibayar sebagian (dicicil).</p>`:'<p class="mut" style="margin:0">Tidak ada tagihan yang belum dibayar.</p>'}</div>`}
