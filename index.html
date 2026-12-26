@@ -118,7 +118,32 @@ function vKasir(){
  ${C.method!='kredit'?`<div class="row"><label>Uang diterima</label><input type="number" min="0" value="${C.paid||''}" onchange="C.paid=+this.value||0;go()"></div>
  <div class="row">${[total,10000,20000,50000,100000].map((v,i)=>`<button class="g" onclick="C.paid=${v};go()">${i?rp(v):'Uang pas'}</button>`).join('')}</div>
  <div class="row"><b>Kembalian</b><span style="margin-left:auto" class="${C.paid&&C.paid<total?'neg':''}">${C.paid?(C.paid>=total?rp(C.paid-total):'Kurang '+rp(total-C.paid)):'-'}</span></div>`:''}
- <div class="row"><button class="b" onclick="checkout()" style="flex:1">Bayar</button><button class="g" onclick="C.cart=[];C.disc=0;C.dp=0;C.paid=0;C.buyer='';go()">Kosongkan</button></div></aside></div>`}
+ <div class="row"><button class="b" onclick="checkout()" style="flex:1">Bayar</button><button class="g" onclick="C.cart=[];C.disc=0;C.dp=0;C.paid=0;C.buyer='';go()">Kosongkan</button></div></aside></div>${riwayat()}`}
+let RL=15;
+function riwayat(){
+ const L=[...S.sales].reverse().slice(0,RL);
+ return `<div class="card"><h2>Riwayat penjualan</h2><div style="overflow-x:auto"><table><tr><th>Tanggal</th><th>No.</th><th>Pembeli</th><th>Metode</th><th class="r">Total</th><th></th></tr>
+ ${L.map(x=>`<tr style="${x.batal?'opacity:.55':''}"><td>${x.date}</td><td>${x.no}</td><td>${esc(S.customers.find(c=>c.id==x.cust)?.name||'-')}</td><td>${x.method}</td><td class="r">${x.batal?'<s>'+rp(x.total)+'</s>':rp(x.total)}</td><td>${x.batal?'<span class="mut">Dibatalkan '+x.tglBatal+'</span>':`<button class="g" onclick="batalJual(${x.id})">Batalkan</button>`}</td></tr>`).join('')||'<tr><td colspan=6 class="mut">Belum ada penjualan.</td></tr>'}</table></div>
+ ${S.sales.length>RL?`<button class="g" style="margin-top:8px" onclick="RL+=20;go()">Tampilkan lebih banyak</button>`:''}</div>`}
+function useOf(s){const need={},fg={};
+ s.items.forEach(i=>{const p=prod(i.pid);if(!p)return;const pc=i.qty*itemPcs(i);
+  if(p.prodmode)fg[p.id]=(fg[p.id]||0)+pc;else p.bom.forEach(b=>need[b.mid]=(need[b.mid]||0)+b.qty/(p.yield||1)*pc);
+  const k=packs(p).find(k=>i.name==p.name+(k.label?' '+k.label:''));if(k)kemList(k).forEach(b=>need[b.mid]=(need[b.mid]||0)+b.qty*i.qty)});
+ return{need,fg}}
+function batalJual(id){
+ const s=S.sales.find(x=>x.id==id);if(!s||s.batal)return;
+ const cu=S.customers.find(c=>c.id==s.cust);
+ const lain=s.cust&&(S.manual.some(x=>x.cust==s.cust&&x.credit>0&&x.date>=s.date)||S.payments.some(p=>p.cust==s.cust&&p.ref!=s.no&&p.date>=s.date));
+ if(!confirm('Batalkan '+s.no+(cu?' ('+cu.name+')':'')+' senilai '+rp(s.total)+'?\n\nStok dikembalikan, jurnal dan SOA dihapus. Pembatalan tidak bisa diurungkan.'+(lain?'\n\nPelanggan ini punya pembayaran lain sesudah tanggal ini, jadi saldo SOA-nya bisa menjadi negatif.':'')))return;
+ const u=s.use||useOf(s);
+ Object.entries(u.need).forEach(([m,q])=>{const x=mat(m);if(x)x.stock+=q});
+ Object.entries(u.fg).forEach(([i,q])=>{const p=prod(i);if(p)p.stock=(p.stock||0)+q});
+ const re=new RegExp(s.no+'(?!\\d)');
+ const ids=s.jid||S.journal.filter(j=>(j.type=='jual'||j.type=='hpp')&&re.test(j.desc)).map(j=>j.id);
+ S.journal=S.journal.filter(j=>!ids.includes(j.id));
+ S.payments=S.payments.filter(p=>p.ref!=s.no&&!(p.journaled&&re.test(p.note||'')));
+ S.gantis.forEach(g=>{if(g.no==s.no){g.done=false;delete g.no}});
+ s.batal=true;s.tglBatal=today();go()}
 const packs=p=>p.packs&&p.packs.length?p.packs:[{id:0,label:'',qty:1,price:p.price}];
 const pk=(p,k)=>packs(p).find(x=>x.id==k)||packs(p)[0];
 const kemList=k=>k.kemasan||[];
@@ -147,11 +172,12 @@ function checkout(){
  let cust='';if(nm){let c=S.customers.find(x=>x.name.toLowerCase()==nm.toLowerCase());if(!c){c={id:nid(),name:nm,phone:'',addr:''};S.customers.push(c)}cust=c.id}
  const kredit=C.method=='kredit',dp=kredit?Math.min(C.dp,total):0;
  const sale={id:nid(),no,date,cust,items,sub,disc:C.disc,total,method:C.method,cogs,paid:C.method=='kredit'?0:(C.paid||total)};
- S.sales.push(sale);
+ S.sales.push(sale);const j0=S.journal.length;
  if(kredit){J(date,'Penjualan kredit '+no,'jual',[{a:'piu',d:total-dp,c:0},{a:'kas',d:dp,c:0},{a:'jual',d:0,c:total}]);
   if(dp)S.payments.push({id:nid(),date,cust,ref:no,amount:dp,note:'Uang muka '+no,journaled:true})}
  else{J(date,'Penjualan '+no+' ('+C.method+')','jual',[{a:'kas',d:total,c:0},{a:'jual',d:0,c:total}]);if(cust&&total>0)S.payments.push({id:nid(),date,cust,ref:no,amount:total,note:'Pembayaran '+C.method,journaled:true})}
  if(cogs)J(date,'HPP '+no,'hpp',[{a:'hpp',d:cogs,c:0},{a:'per',d:0,c:cogs-cogsFg},{a:'bj',d:0,c:cogsFg}]);
+ sale.jid=S.journal.slice(j0).map(j=>j.id);sale.use={need,fg};
  C={...C,cart:[],disc:0,dp:0,paid:0,q:'',buyer:''};go();struk(sale,dp);
 }
 function struk(s,dp){
@@ -217,7 +243,7 @@ const dd=(d,n)=>{const x=new Date(d);x.setUTCDate(x.getUTCDate()+n);return x.toI
 const pct=v=>(Math.round(v*10)/10).toLocaleString('id-ID')+'%';
 function itemPcs(i){if(i.pcs)return i.pcs;const p=prod(i.pid);const k=p&&packs(p).find(k=>i.name==p.name+(k.label?' '+k.label:''));return k?k.qty:1}
 function analisis(f,t){
- const L=S.sales.filter(x=>rng(x.date,f,t)),o={n:L.length,omzet:0,cogs:0,pcs:0,prod:{},pack:{},pay:{},day:{},wd:[0,0,0,0,0,0,0]};
+ const L=S.sales.filter(x=>!x.batal&&rng(x.date,f,t)),o={n:L.length,omzet:0,cogs:0,pcs:0,prod:{},pack:{},pay:{},day:{},wd:[0,0,0,0,0,0,0]};
  L.forEach(x=>{const k=x.sub>0?x.total/x.sub:0;o.omzet+=x.total;o.cogs+=x.cogs||0;
   const y=o.pay[x.method]=o.pay[x.method]||{n:0,v:0};y.n++;y.v+=x.total;
   o.day[x.date]=(o.day[x.date]||0)+x.total;o.wd[(new Date(x.date).getUTCDay()+6)%7]+=x.total;
@@ -402,7 +428,7 @@ function jurnalCard(f,t){
 /* ---------- PELANGGAN & SOA ---------- */
 function ledger(cid,f,t){
  const L=[];
- S.sales.filter(x=>x.cust==cid).forEach(x=>{
+ S.sales.filter(x=>!x.batal&&x.cust==cid).forEach(x=>{
   x.items.forEach((i,n)=>L.push({d:x.date,id:x.id,n,doc:n==0,ref:x.no,paket:(x.pengganti?'Pengganti: ':'')+i.name+(i.qty>1?' ×'+i.qty:''),pcs:i.qty*itemPcs(i),debit:i.qty*i.price,credit:0,kind:'item',nm:i.name,q:i.qty}));
   if(x.disc>0)L.push({d:x.date,id:x.id,n:99,doc:false,ref:x.no,paket:'Diskon',pcs:0,debit:0,credit:x.disc})});
  (S.invoices||[]).filter(x=>x.cust==cid).forEach(x=>L.push({d:x.date,id:x.id,n:0,doc:true,ref:'TGH-'+x.id,paket:x.desc,pcs:0,debit:x.amount,credit:0}));
