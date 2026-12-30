@@ -220,9 +220,9 @@ function addMat(){const name=val('mn').trim();if(!name)return;S.materials.push({
 function delMat(i){if(S.products.some(p=>p.bom.some(b=>b.mid==i)))return alert('Bahan masih dipakai dalam BoM.');S.materials=S.materials.filter(m=>m.id!=i);go()}
 function buyMat(){const m=mat(val('bm')),q=num('bq'),t=num('bt');if(!m||q<=0||t<=0)return alert('Isi bahan, jumlah, dan total harga.');
  if(val('bpay')=='utang'&&!val('bsup').trim())return alert('Isi nama supplier untuk pembelian utang.');
- const old=Math.max(m.stock,0);m.cost=(old*m.cost+t)/(old+q);m.stock+=q;
+ const old=Math.max(m.stock,0),pc=m.cost;m.cost=(old*m.cost+t)/(old+q);m.stock+=q;
  const d=today(),desc='Beli '+m.name+' '+q+' '+m.unit;
- if(val('bpay')=='utang'){const sp=val('bsup').trim();S.payables.push({id:nid(),date:d,supplier:sp,desc,total:t,pays:[]});J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'per',d:t,c:0}])}
+ if(val('bpay')=='utang'){const sp=val('bsup').trim();const jj=J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'per',d:t,c:0}]);S.payables.push({id:nid(),date:d,supplier:sp,desc,total:t,pays:[],kind:'bahan',mid:m.id,qty:q,prevCost:pc,newCost:m.cost,jid:[jj]})}
  else J(d,desc,'beli',[{a:'per',d:t,c:0},{a:'kas',d:0,c:t}]);
  go()}
 function toggleProd(pid){const p=prod(pid);
@@ -371,7 +371,7 @@ function addPerl(){
  const a=num('pfa'),d=val('pfd')||today(),n=val('pfn').trim(),u=val('pfp')=='utang',sp=val('pfs').trim();
  if(a<=0)return alert('Isi jumlah.');if(!n)return alert('Isi keterangan perlengkapan.');if(u&&!sp)return alert('Isi nama supplier.');
  const desc='Perlengkapan: '+n;
- if(u){S.payables.push({id:nid(),date:d,supplier:sp,desc,total:a,pays:[]});J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'perl',d:a,c:0}])}
+ if(u){const jj=J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'perl',d:a,c:0}]);S.payables.push({id:nid(),date:d,supplier:sp,desc,total:a,pays:[],kind:'perl',jid:[jj]})}
  else J(d,desc,'perlengkapan',[{a:'perl',d:a,c:0},{a:'kas',d:0,c:a}]);go()}
 function priveUang(){
  const a=num('pva'),d=val('pvd')||today(),n=val('pvn').trim();
@@ -386,18 +386,30 @@ function vHut(){
  const L=S.payables.map(p=>({...p,paid:p.pays.reduce((s,x)=>s+x.amount,0)})),tot=L.reduce((s,p)=>s+p.total-p.paid,0);
  return `<div class="card"><h2>Beli peralatan</h2><div class="row"><input id="an" placeholder="Nama peralatan"><input id="aa" type="number" placeholder="Harga"><select id="apay"><option value="tunai">Tunai</option><option value="utang">Utang</option></select><input id="asup" placeholder="Supplier (jika utang)"><button class="b" onclick="buyAlat()">Catat</button></div></div>
  <div class="card"><h2>Hutang usaha: ${rp(tot)}</h2><div style="overflow-x:auto"><table><tr><th>Tanggal</th><th>Supplier / barang</th><th class="r">Total</th><th class="r">Dibayar</th><th class="r">Sisa</th><th></th></tr>
- ${L.map(p=>{const sisa=p.total-p.paid;return `<tr><td>${p.date}</td><td>${esc(p.supplier)}<br><small class="mut">${esc(p.desc)}</small></td><td class="r">${rp(p.total)}</td><td class="r">${rp(p.paid)}</td><td class="r">${sisa>0?rp(sisa):'Lunas'}</td><td>${sisa>0?`<button class="g" onclick="payDebt(${p.id})">Bayar</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=6 class="mut">Belum ada hutang.</td></tr>'}</table></div></div>`}
+ ${L.map(p=>{const sisa=p.total-p.paid;return `<tr><td>${p.date}</td><td>${esc(p.supplier)}<br><small class="mut">${esc(p.desc)}</small></td><td class="r">${rp(p.total)}</td><td class="r">${rp(p.paid)}</td><td class="r">${sisa>0?rp(sisa):'Lunas'}</td><td style="white-space:nowrap">${sisa>0?`<button class="g" onclick="payDebt(${p.id})">Bayar</button> `:''}<button class="g" onclick="hapusHutang(${p.id})">Hapus</button></td></tr>`}).join('')||'<tr><td colspan=6 class="mut">Belum ada hutang.</td></tr>'}</table></div></div>`}
 function buyAlat(){const n=val('an').trim(),a=num('aa'),u=val('apay')=='utang',sp=val('asup').trim();
  if(!n||a<=0)return alert('Isi nama dan harga peralatan.');if(u&&!sp)return alert('Isi nama supplier.');
  const d=today(),desc='Beli peralatan '+n;
- if(u){S.payables.push({id:nid(),date:d,supplier:sp,desc,total:a,pays:[]});J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'alat',d:a,c:0}])}
+ if(u){const jj=J(d,desc+' (belum dibayar: '+sp+')','beliutang',[{a:'alat',d:a,c:0}]);S.payables.push({id:nid(),date:d,supplier:sp,desc,total:a,pays:[],kind:'alat',jid:[jj]})}
  else J(d,desc,'alat',[{a:'alat',d:a,c:0},{a:'kas',d:0,c:a}]);
  go()}
 function payDebt(id){const p=S.payables.find(x=>x.id==id),sisa=p.total-p.pays.reduce((s,x)=>s+x.amount,0);
  const a=+prompt('Jumlah dibayar ke '+p.supplier+' (sisa '+rp(sisa)+'):',sisa);
  if(!(a>0))return;if(a>sisa)return alert('Melebihi sisa hutang.');
- p.pays.push({date:today(),amount:a});
- J(today(),'Bayar hutang '+p.supplier+' ('+p.desc+')','lunas',[{a:'kas',d:0,c:a}]);go()}
+ const jj=J(today(),'Bayar hutang '+p.supplier+' ('+p.desc+')','lunas',[{a:'kas',d:0,c:a}]);
+ p.pays.push({date:today(),amount:a,jid:jj});go()}
+function jidsOf(p){return p.jid||S.journal.filter(j=>j.type=='beliutang'&&j.date==p.date&&j.desc.startsWith(p.desc)).map(j=>j.id).slice(0,1)}
+function hapusHutang(id){
+ const p=S.payables.find(x=>x.id==id);if(!p)return;
+ const paid=p.pays.reduce((a,x)=>a+x.amount,0);let bahan=null;
+ if(p.mid){const m=mat(p.mid);if(m)bahan={m,q:p.qty,prev:p.prevCost,now:p.newCost}}
+ else{const mm=/^Beli (.+) (-?[\d.]+) (\S+)$/.exec(p.desc||'');if(mm){const m=S.materials.find(x=>x.name.toLowerCase()==mm[1].toLowerCase());if(m)bahan={m,q:parseFloat(mm[2])}}}
+ if(!confirm('Hapus hutang ke '+p.supplier+' ('+p.desc+') senilai '+rp(p.total)+'?\n\nPembelian dibatalkan dan jurnalnya dihapus.'+(bahan?' Stok '+bahan.m.name+' berkurang '+bahan.q+' '+bahan.m.unit+'.':'')+(p.pays.length?' '+p.pays.length+' pembayaran ('+rp(paid)+') ikut dihapus dan kas bertambah kembali.':'')+'\n\nTidak bisa diurungkan.'))return;
+ const del=new Set(jidsOf(p));
+ p.pays.forEach(y=>{if(y.jid)del.add(y.jid);else{const j=S.journal.find(j=>j.type=='lunas'&&!del.has(j.id)&&j.date==y.date&&j.desc=='Bayar hutang '+p.supplier+' ('+p.desc+')'&&Math.abs(j.lines.reduce((a,l)=>a+l.c,0)-y.amount)<1);if(j)del.add(j.id)}});
+ S.journal=S.journal.filter(j=>!del.has(j.id));
+ if(bahan){bahan.m.stock-=bahan.q;if(bahan.prev!=null&&Math.abs(bahan.m.cost-bahan.now)<1e-6)bahan.m.cost=bahan.prev}
+ S.payables=S.payables.filter(x=>x.id!=id);go()}
 /* ---------- LAPORAN ---------- */
 const row=(a,b,c)=>`<tr class="${c||''}"><td>${a}</td><td class="r ${b<0?'neg':''}">${rp(b)}</td></tr>`;
 function vLap(){
